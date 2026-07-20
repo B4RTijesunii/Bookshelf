@@ -1,0 +1,134 @@
+import { Router } from "express";
+import { prisma } from "../lib/prisma.js";
+import { requireAuth } from "../middleware/auth.js";
+
+const router = Router();
+router.use(requireAuth);
+
+function yearRange(year) {
+  return {
+    gte: new Date(`${year}-01-01T00:00:00Z`),
+    lt: new Date(`${year + 1}-01-01T00:00:00Z`),
+  };
+}
+
+// GET /api/stats/summary?year=2026
+// The stat cards: books read, avg rating, genre/rating breakdowns,
+// fastest read, longest book, most-read author.
+router.get("/summary", async (req, res) => {
+  const year = Number(req.query.year) || new Date().getFullYear();
+  const finishedRange = yearRange(year);
+
+  const readBooks = await prisma.userBook.findMany({
+    where: { userId: req.userId, status: "READ", finishedAt: finishedRange },
+    include: { book: true },
+  });
+
+  const totalPagesRead = await prisma.readingLog.aggregate({
+    where: { userId: req.userId, date: finishedRange },
+    _sum: { pagesRead: true },
+  });
+
+  const genreCounts = {};
+  const ratingDistribution = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+  const authorCounts = {};
+  let fastestRead = null;
+  let longestBook = null;
+
+  for (const ub of readBooks) {
+    const genre = ub.book.genre ?? "Uncategorized";
+    genreCounts[genre] = (genreCounts[genre] ?? 0) + 1;
+
+    if (ub.rating) ratingDistribution[ub.rating] = (ratingDistribution[ub.rating] ?? 0) + 1;
+
+    authorCounts[ub.book.author] = (authorCounts[ub.book.author] ?? 0) + 1;
+
+    if (ub.startedAt && ub.finishedAt) {
+      const days = Math.max(1, Math.round((ub.finishedAt - ub.startedAt) / 86400000));
+      if (!fastestRead || days < fastestRead.days) {
+        fastestRead = { title: ub.book.title, author: ub.book.author, days };
+      }
+    }
+
+    if (ub.book.pageCount && (!longestBook || ub.book.pageCount > longestBook.pageCount)) {
+      longestBook = { title: ub.book.title, author: ub.book.author, pageCount: ub.book.pageCount };
+    }
+  }
+
+  const ratings = readBooks.filter((ub) => ub.rating != null).map((ub) => ub.rating);
+  const avgRating = ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null;
+
+  const mostReadAuthor = Object.entries(authorCounts).sort((a, b) => b[1] - a[1])[0];
+
+  res.json({
+    year,
+    booksRead: readBooks.length,
+    totalPagesRead: totalPagesRead._sum.pagesRead ?? 0,
+    avgRating,
+    genreCounts,
+    ratingDistribution,
+    fastestRead,
+    longestBook,
+    mostReadAuthor: mostReadAuthor ? { author: mostReadAuthor[0], count: mostReadAuthor[1] } : null,
+  });
+});
+
+// GET /api/stats/heatmap?year=2026
+// Sparse list of {date, pagesRead} — one entry per day that has activity.
+// The frontend fills in the empty grid cells itself (this keeps the
+// payload small instead of sending 365 mostly-zero rows).
+router.get("/heatmap", async (req, res) => {
+  const year = Number(req.query.year) || new Date().getFullYear();
+
+  const logs = await prisma.readingLog.groupBy({
+    by: ["date"],
+    where: { userId: req.userId, date: yearRange(year) },
+    _sum: { pagesRead: true },
+    orderBy: { date: "asc" },
+  });
+
+  res.json({
+    year,
+    days: logs.map((l) => ({
+      date: l.date.toISOString().slice(0, 10),
+      pagesRead: l._sum.pagesRead ?? 0,
+    })),
+  });
+});
+
+// GET /api/stats/pace?year=2026
+// Monthly cumulative books-completed vs. an even "ideal" pace line,
+// for the pace-vs-goal chart.
+router.get("/pace", async (req, res) => {
+  const year = Number(req.query.year) || new Date().getFullYear();
+
+  const goal = await prisma.readingGoal.findUnique({
+    where: { userId_year: { userId: req.userId, year } },
+  });
+
+  const readBooks = await prisma.userBook.findMany({
+    where: { userId: req.userId, status: "READ", finishedAt: yearRange(year) },
+    select: { finishedAt: true },
+  });
+
+  const targetBooks = goal?.targetBooks ?? 0;
+  const months = [];
+  let cumulative = 0;
+
+  for (let m = 0; m < 12; m++) {
+    const endOfMonth = new Date(Date.UTC(year, m + 1, 1));
+    cumulative += readBooks.filter(
+      (b) => b.finishedAt >= new Date(Date.UTC(year, m, 1)) && b.finishedAt < endOfMonth
+    ).length;
+
+    months.push({
+      month: m + 1,
+      cumulativeCompleted: cumulative,
+      idealCumulative: Math.round(((targetBooks * (m + 1)) / 12) * 10) / 10,
+    });
+  }
+
+  res.json({ year, targetBooks, months });
+});
+
+export default router;

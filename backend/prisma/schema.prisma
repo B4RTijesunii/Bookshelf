@@ -1,0 +1,166 @@
+// Bookshelf — Prisma schema
+// SQLite for local/dev simplicity; swap provider to "postgresql" for production deploys.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// User & auth
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  email        String?  @unique // null for guest sessions
+  passwordHash String? // null for guest sessions
+  name         String
+  isGuest      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  shelves      Shelf[]
+  libraryBooks UserBook[]
+  goals        ReadingGoal[]
+  readingLogs  ReadingLog[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Books — cached catalog entries (from search API or seed data)
+// ---------------------------------------------------------------------------
+
+model Book {
+  id            String   @id @default(cuid())
+  isbn          String?  @unique
+  openLibraryId String? // external id, for re-fetching / dedup on search
+  title         String
+  author        String
+  coverUrl      String?
+  genre         String?
+  pageCount     Int?
+  description   String?
+  publishedYear Int?
+  createdAt     DateTime @default(now())
+
+  libraryEntries UserBook[]
+
+  @@index([title])
+  @@index([author])
+  @@map("books")
+}
+
+// ---------------------------------------------------------------------------
+// UserBook — one row per (user, book): status, progress, rating, notes.
+// This is the "library entry." Shelf placement is separate (many-to-many)
+// so a book can sit on multiple custom shelves at once (e.g. status shelf
+// "Currently Reading" + custom shelf "Book club picks").
+// ---------------------------------------------------------------------------
+
+// SQLite has no native enum type, so status is a plain String constrained
+// in application code to one of: "WANT_TO_READ" | "CURRENTLY_READING" |
+// "READ" | "DID_NOT_FINISH". (If you later migrate the datasource to
+// postgresql, this can become a real `enum ReadingStatus` again.)
+
+model UserBook {
+  id          String   @id @default(cuid())
+  userId      String
+  bookId      String
+  status      String   @default("WANT_TO_READ")
+  currentPage Int      @default(0)
+  rating      Int? // 1-5, null until rated
+  notes       String?
+  startedAt   DateTime?
+  finishedAt  DateTime?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  book             Book              @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  shelfAssignments ShelfAssignment[]
+  readingLogs      ReadingLog[]
+
+  @@unique([userId, bookId]) // a user can only have one library entry per book
+  @@index([userId, status])
+  @@map("user_books")
+}
+
+// ---------------------------------------------------------------------------
+// Shelves — customizable containers. The 3 defaults (Want to Read, Currently
+// Reading, Read) are seeded per-user as isSystem shelves and kept in sync
+// with UserBook.status. Users can add extra shelves ("Favorites", "Book
+// club") that are just tags, not status.
+// ---------------------------------------------------------------------------
+
+model Shelf {
+  id        String   @id @default(cuid())
+  userId    String
+  name      String
+  isSystem  Boolean  @default(false) // true for the 3 default status-linked shelves
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignments ShelfAssignment[]
+
+  @@unique([userId, name])
+  @@map("shelves")
+}
+
+model ShelfAssignment {
+  id         String   @id @default(cuid())
+  shelfId    String
+  userBookId String
+  addedAt    DateTime @default(now())
+
+  shelf    Shelf    @relation(fields: [shelfId], references: [id], onDelete: Cascade)
+  userBook UserBook @relation(fields: [userBookId], references: [id], onDelete: Cascade)
+
+  @@unique([shelfId, userBookId])
+  @@map("shelf_assignments")
+}
+
+// ---------------------------------------------------------------------------
+// Goals — one per user per year
+// ---------------------------------------------------------------------------
+
+model ReadingGoal {
+  id          String   @id @default(cuid())
+  userId      String
+  year        Int
+  targetBooks Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, year])
+  @@map("reading_goals")
+}
+
+// ---------------------------------------------------------------------------
+// Reading log — daily pages-read entries. Powers the heatmap, pace chart,
+// and "this week" stats. One row per (user, book, date) so multi-book days
+// still aggregate cleanly.
+// ---------------------------------------------------------------------------
+
+model ReadingLog {
+  id         String   @id @default(cuid())
+  userId     String
+  userBookId String
+  date       DateTime // stored as date-only (midnight UTC)
+  pagesRead  Int
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userBook UserBook @relation(fields: [userBookId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, userBookId, date])
+  @@index([userId, date])
+  @@map("reading_logs")
+}
