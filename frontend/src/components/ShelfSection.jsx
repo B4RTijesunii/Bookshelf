@@ -1,9 +1,11 @@
 import { useDroppable } from "@dnd-kit/core";
 import DraggableBookCard from "./DraggableBookCard.jsx";
 
-// One shelf: a droppable zone containing draggable book cards. Highlights
-// with the accent color while something is being dragged over it, so the
-// drop target is always visually obvious.
+// One shelf: a droppable zone containing draggable book cards. Sits
+// directly on the page background rather than in a boxed container, so a
+// shelf with few books doesn't read as "mostly empty gray box" — the
+// background only appears as a highlight while something is being
+// dragged over it, making the drop target obvious right when it matters.
 export default function ShelfSection({ shelf }) {
   const { setNodeRef, isOver } = useDroppable({
     id: shelf.id,
@@ -19,12 +21,12 @@ export default function ShelfSection({ shelf }) {
 
       <div
         ref={setNodeRef}
-        className={`flex flex-wrap gap-5 min-h-40 p-4 rounded-xl transition-colors ${
-          isOver ? "bg-accent/5 ring-2 ring-accent/40" : "bg-surface"
+        className={`flex flex-wrap gap-6 rounded-xl transition-colors p-3 -m-3 ${
+          isOver ? "bg-accent/5 ring-2 ring-accent/40" : ""
         }`}
       >
         {shelf.books.length === 0 && (
-          <p className="text-sm text-muted-2 self-center px-2">
+          <p className="text-sm text-muted-2 py-6">
             {shelf.isSystem
               ? "Nothing here yet — drag a book over, or add one from Discover."
               : "No books on this shelf yet."}

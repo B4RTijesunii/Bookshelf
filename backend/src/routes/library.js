@@ -24,11 +24,17 @@ router.post("/", async (req, res) => {
     where: { userId_bookId: { userId: req.userId, bookId } },
   });
   if (existing) {
-    return res.status(409).json({ error: "That book is already in your library" });
+    return res
+      .status(409)
+      .json({ error: "That book is already in your library" });
   }
 
   const shelf = await prisma.shelf.findFirst({
-    where: { userId: req.userId, name: STATUS_TO_SHELF_NAME[status], isSystem: true },
+    where: {
+      userId: req.userId,
+      name: STATUS_TO_SHELF_NAME[status],
+      isSystem: true,
+    },
   });
 
   const userBook = await prisma.userBook.create({
@@ -70,7 +76,9 @@ router.get("/:id", async (req, res) => {
 // This is the workhorse endpoint: drag-and-drop between system shelves
 // (status change) and the progress slider both go through here.
 router.patch("/:id", async (req, res) => {
-  const userBook = await findOwnedUserBook(req.params.id, req.userId, { book: true });
+  const userBook = await findOwnedUserBook(req.params.id, req.userId, {
+    book: true,
+  });
   if (!userBook) return res.status(404).json({ error: "Not found" });
 
   const { status, currentPage, rating, notes } = req.body;
@@ -81,13 +89,17 @@ router.patch("/:id", async (req, res) => {
       return res.status(400).json({ error: "Invalid status" });
     }
     data.status = status;
-    if (status !== "WANT_TO_READ" && !userBook.startedAt) data.startedAt = new Date();
+    if (status !== "WANT_TO_READ" && !userBook.startedAt)
+      data.startedAt = new Date();
     if (status === "READ" && !userBook.finishedAt) data.finishedAt = new Date();
     if (status === "CURRENTLY_READING") data.finishedAt = null;
   }
 
   if (currentPage !== undefined) {
-    if (currentPage < 0 || (userBook.book.pageCount && currentPage > userBook.book.pageCount)) {
+    if (
+      currentPage < 0 ||
+      (userBook.book.pageCount && currentPage > userBook.book.pageCount)
+    ) {
       return res.status(400).json({ error: "currentPage out of range" });
     }
     data.currentPage = currentPage;
@@ -122,9 +134,20 @@ router.patch("/:id", async (req, res) => {
     today.setUTCHours(0, 0, 0, 0);
 
     await prisma.readingLog.upsert({
-      where: { userId_userBookId_date: { userId: req.userId, userBookId: userBook.id, date: today } },
+      where: {
+        userId_userBookId_date: {
+          userId: req.userId,
+          userBookId: userBook.id,
+          date: today,
+        },
+      },
       update: { pagesRead: { increment: pagesRead } },
-      create: { userId: req.userId, userBookId: userBook.id, date: today, pagesRead },
+      create: {
+        userId: req.userId,
+        userBookId: userBook.id,
+        date: today,
+        pagesRead,
+      },
     });
   }
 
@@ -178,6 +201,49 @@ router.delete("/:id", async (req, res) => {
   res.status(204).send();
 });
 
+// GET /api/library/:id/highlights — all saved quotes for this book
+router.get("/:id/highlights", async (req, res) => {
+  const userBook = await findOwnedUserBook(req.params.id, req.userId);
+  if (!userBook) return res.status(404).json({ error: "Not found" });
+
+  const highlights = await prisma.highlight.findMany({
+    where: { userBookId: userBook.id },
+    orderBy: { createdAt: "desc" },
+  });
+  res.json({ highlights });
+});
+
+// POST /api/library/:id/highlights — save a new quote
+router.post("/:id/highlights", async (req, res) => {
+  const userBook = await findOwnedUserBook(req.params.id, req.userId);
+  if (!userBook) return res.status(404).json({ error: "Not found" });
+
+  const { quote, pageNumber } = req.body;
+  if (!quote?.trim())
+    return res.status(400).json({ error: "quote is required" });
+
+  const highlight = await prisma.highlight.create({
+    data: {
+      userId: req.userId,
+      userBookId: userBook.id,
+      quote: quote.trim(),
+      pageNumber: pageNumber ?? null,
+    },
+  });
+  res.status(201).json({ highlight });
+});
+
+// DELETE /api/library/:id/highlights/:highlightId
+router.delete("/:id/highlights/:highlightId", async (req, res) => {
+  const userBook = await findOwnedUserBook(req.params.id, req.userId);
+  if (!userBook) return res.status(404).json({ error: "Not found" });
+
+  await prisma.highlight.deleteMany({
+    where: { id: req.params.highlightId, userBookId: userBook.id },
+  });
+  res.status(204).send();
+});
+
 // --- helpers ---------------------------------------------------------------
 
 async function findOwnedUserBook(id, userId, include) {
@@ -187,8 +253,12 @@ async function findOwnedUserBook(id, userId, include) {
 }
 
 async function moveToSystemShelf(userId, userBookId, status) {
-  const systemShelves = await prisma.shelf.findMany({ where: { userId, isSystem: true } });
-  const targetShelf = systemShelves.find((s) => s.name === STATUS_TO_SHELF_NAME[status]);
+  const systemShelves = await prisma.shelf.findMany({
+    where: { userId, isSystem: true },
+  });
+  const targetShelf = systemShelves.find(
+    (s) => s.name === STATUS_TO_SHELF_NAME[status],
+  );
   const systemShelfIds = systemShelves.map((s) => s.id);
 
   // Remove from whichever system shelf it was on before...

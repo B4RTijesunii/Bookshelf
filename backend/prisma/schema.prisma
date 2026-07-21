@@ -27,6 +27,7 @@ model User {
   libraryBooks UserBook[]
   goals        ReadingGoal[]
   readingLogs  ReadingLog[]
+  highlights   Highlight[]
 
   @@map("users")
 }
@@ -84,10 +85,32 @@ model UserBook {
   book             Book              @relation(fields: [bookId], references: [id], onDelete: Cascade)
   shelfAssignments ShelfAssignment[]
   readingLogs      ReadingLog[]
+  highlights       Highlight[]
 
   @@unique([userId, bookId]) // a user can only have one library entry per book
   @@index([userId, status])
   @@map("user_books")
+}
+
+// ---------------------------------------------------------------------------
+// Highlights — saved quotes/passages, distinct from UserBook.notes (which
+// is the reader's own commentary). A highlight is the author's words the
+// reader wanted to keep; a note is the reader's own thought about the book.
+// ---------------------------------------------------------------------------
+
+model Highlight {
+  id         String   @id @default(cuid())
+  userId     String
+  userBookId String
+  quote      String
+  pageNumber Int?
+  createdAt  DateTime @default(now())
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userBook UserBook @relation(fields: [userBookId], references: [id], onDelete: Cascade)
+
+  @@index([userBookId])
+  @@map("highlights")
 }
 
 // ---------------------------------------------------------------------------

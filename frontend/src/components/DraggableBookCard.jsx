@@ -1,4 +1,5 @@
 import { useDraggable } from "@dnd-kit/core";
+import { Link } from "react-router-dom";
 import BookCover from "./BookCover.jsx";
 
 // A single draggable book entry within a shelf: cover + title/author below.
@@ -28,26 +29,29 @@ export default function DraggableBookCard({ entry }) {
         isDragging ? "opacity-40" : ""
       }`}
     >
-      <BookCover
-        book={entry.book}
-        currentPage={entry.currentPage}
-        status={entry.status}
-      />
-      <div>
-        <p className="text-xs font-medium leading-tight line-clamp-2">
-          {entry.book.title}
-        </p>
-        {entry.status === "CURRENTLY_READING" && entry.book.pageCount && (
-          <p className="text-[10px] text-muted mt-0.5">
-            {Math.round((entry.currentPage / entry.book.pageCount) * 100)}% done
+      <Link to={`/app/book/${entry.userBookId}`} className="contents">
+        <BookCover
+          book={entry.book}
+          currentPage={entry.currentPage}
+          status={entry.status}
+        />
+        <div>
+          <p className="text-xs font-medium leading-tight line-clamp-2">
+            {entry.book.title}
           </p>
-        )}
-        {entry.status === "READ" && entry.rating && (
-          <p className="text-[10px] text-accent mt-0.5">
-            {"★".repeat(entry.rating)}
-          </p>
-        )}
-      </div>
+          {entry.status === "CURRENTLY_READING" && entry.book.pageCount && (
+            <p className="text-[10px] text-muted mt-0.5">
+              {Math.round((entry.currentPage / entry.book.pageCount) * 100)}%
+              done
+            </p>
+          )}
+          {entry.status === "READ" && entry.rating && (
+            <p className="text-[10px] text-accent mt-0.5">
+              {"★".repeat(entry.rating)}
+            </p>
+          )}
+        </div>
+      </Link>
     </div>
   );
 }

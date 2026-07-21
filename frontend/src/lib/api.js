@@ -78,6 +78,18 @@ export const api = {
       }),
     remove: (userBookId) =>
       request(`/library/${userBookId}`, { method: "DELETE" }),
+    highlights: {
+      list: (userBookId) => request(`/library/${userBookId}/highlights`),
+      add: (userBookId, quote, pageNumber) =>
+        request(`/library/${userBookId}/highlights`, {
+          method: "POST",
+          body: { quote, pageNumber },
+        }),
+      remove: (userBookId, highlightId) =>
+        request(`/library/${userBookId}/highlights/${highlightId}`, {
+          method: "DELETE",
+        }),
+    },
   },
 
   search: {
