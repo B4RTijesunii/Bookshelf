@@ -2,7 +2,7 @@ import { Routes, Route } from "react-router-dom";
 import Landing from "./pages/Landing.jsx";
 import Login from "./pages/Login.jsx";
 import Signup from "./pages/Signup.jsx";
-import Dashboard from "./pages/Dashboard.jsx";
+import Shelves from "./pages/Shelves.jsx";
 import Discover from "./pages/Discover.jsx";
 import Stats from "./pages/Stats.jsx";
 import Goals from "./pages/Goals.jsx";
@@ -26,7 +26,7 @@ export default function App() {
           </ProtectedRoute>
         }
       >
-        <Route index element={<Dashboard />} />
+        <Route index element={<Shelves />} />
         <Route path="discover" element={<Discover />} />
         <Route path="stats" element={<Stats />} />
         <Route path="goals" element={<Goals />} />

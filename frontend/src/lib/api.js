@@ -99,6 +99,7 @@ export const api = {
     summary: (year) => request(`/stats/summary?year=${year}`),
     heatmap: (year) => request(`/stats/heatmap?year=${year}`),
     pace: (year) => request(`/stats/pace?year=${year}`),
+    streak: () => request("/stats/streak"),
   },
 };
 

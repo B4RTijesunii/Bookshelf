@@ -39,26 +39,44 @@ router.get("/summary", async (req, res) => {
     const genre = ub.book.genre ?? "Uncategorized";
     genreCounts[genre] = (genreCounts[genre] ?? 0) + 1;
 
-    if (ub.rating) ratingDistribution[ub.rating] = (ratingDistribution[ub.rating] ?? 0) + 1;
+    if (ub.rating)
+      ratingDistribution[ub.rating] = (ratingDistribution[ub.rating] ?? 0) + 1;
 
     authorCounts[ub.book.author] = (authorCounts[ub.book.author] ?? 0) + 1;
 
     if (ub.startedAt && ub.finishedAt) {
-      const days = Math.max(1, Math.round((ub.finishedAt - ub.startedAt) / 86400000));
+      const days = Math.max(
+        1,
+        Math.round((ub.finishedAt - ub.startedAt) / 86400000),
+      );
       if (!fastestRead || days < fastestRead.days) {
         fastestRead = { title: ub.book.title, author: ub.book.author, days };
       }
     }
 
-    if (ub.book.pageCount && (!longestBook || ub.book.pageCount > longestBook.pageCount)) {
-      longestBook = { title: ub.book.title, author: ub.book.author, pageCount: ub.book.pageCount };
+    if (
+      ub.book.pageCount &&
+      (!longestBook || ub.book.pageCount > longestBook.pageCount)
+    ) {
+      longestBook = {
+        title: ub.book.title,
+        author: ub.book.author,
+        pageCount: ub.book.pageCount,
+      };
     }
   }
 
-  const ratings = readBooks.filter((ub) => ub.rating != null).map((ub) => ub.rating);
-  const avgRating = ratings.length ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) / 10 : null;
+  const ratings = readBooks
+    .filter((ub) => ub.rating != null)
+    .map((ub) => ub.rating);
+  const avgRating = ratings.length
+    ? Math.round((ratings.reduce((a, b) => a + b, 0) / ratings.length) * 10) /
+      10
+    : null;
 
-  const mostReadAuthor = Object.entries(authorCounts).sort((a, b) => b[1] - a[1])[0];
+  const mostReadAuthor = Object.entries(authorCounts).sort(
+    (a, b) => b[1] - a[1],
+  )[0];
 
   res.json({
     year,
@@ -69,7 +87,9 @@ router.get("/summary", async (req, res) => {
     ratingDistribution,
     fastestRead,
     longestBook,
-    mostReadAuthor: mostReadAuthor ? { author: mostReadAuthor[0], count: mostReadAuthor[1] } : null,
+    mostReadAuthor: mostReadAuthor
+      ? { author: mostReadAuthor[0], count: mostReadAuthor[1] }
+      : null,
   });
 });
 
@@ -118,7 +138,9 @@ router.get("/pace", async (req, res) => {
   for (let m = 0; m < 12; m++) {
     const endOfMonth = new Date(Date.UTC(year, m + 1, 1));
     cumulative += readBooks.filter(
-      (b) => b.finishedAt >= new Date(Date.UTC(year, m, 1)) && b.finishedAt < endOfMonth
+      (b) =>
+        b.finishedAt >= new Date(Date.UTC(year, m, 1)) &&
+        b.finishedAt < endOfMonth,
     ).length;
 
     months.push({
@@ -130,5 +152,41 @@ router.get("/pace", async (req, res) => {
 
   res.json({ year, targetBooks, months });
 });
+
+// GET /api/stats/streak
+// Current consecutive-day reading streak. Counts from today backward if
+// today already has activity; otherwise from yesterday backward (so the
+// streak doesn't appear "broken" just because today isn't over yet).
+router.get("/streak", async (req, res) => {
+  const logs = await prisma.readingLog.findMany({
+    where: { userId: req.userId, pagesRead: { gt: 0 } },
+    select: { date: true },
+    distinct: ["date"],
+  });
+
+  const activeDates = new Set(
+    logs.map((l) => l.date.toISOString().slice(0, 10)),
+  );
+
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+
+  let cursor = new Date(today);
+  if (!activeDates.has(toDateKey(cursor))) {
+    cursor.setUTCDate(cursor.getUTCDate() - 1); // fall back to yesterday
+  }
+
+  let streak = 0;
+  while (activeDates.has(toDateKey(cursor))) {
+    streak++;
+    cursor.setUTCDate(cursor.getUTCDate() - 1);
+  }
+
+  res.json({ currentStreak: streak });
+});
+
+function toDateKey(date) {
+  return date.toISOString().slice(0, 10);
+}
 
 export default router;

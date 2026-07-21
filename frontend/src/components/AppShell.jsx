@@ -1,6 +1,15 @@
+import { useState, useEffect } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { BookOpen, Compass, BarChart3, Target, Search } from "lucide-react";
+import {
+  BookOpen,
+  Compass,
+  BarChart3,
+  Target,
+  Search,
+  Flame,
+} from "lucide-react";
 import { useAuth } from "../lib/AuthContext.jsx";
+import { api } from "../lib/api.js";
 
 const NAV_ITEMS = [
   { to: "/app", label: "Shelves", icon: BookOpen, end: true },
@@ -16,6 +25,14 @@ const NAV_ITEMS = [
 export default function AppShell({ children, onOpenPalette }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [streak, setStreak] = useState(null);
+
+  useEffect(() => {
+    api.stats
+      .streak()
+      .then((res) => setStreak(res.currentStreak))
+      .catch(() => setStreak(null)); // fail quietly — a missing streak shouldn't break the sidebar
+  }, []);
 
   return (
     <div className="min-h-screen flex flex-col md:flex-row">
@@ -55,6 +72,12 @@ export default function AppShell({ children, onOpenPalette }) {
         </button>
 
         <div className="mt-auto pt-6">
+          {streak > 0 && (
+            <div className="flex items-center gap-1.5 px-2 mb-3 text-xs text-white/70">
+              <Flame size={13} className="text-accent" />
+              {streak} day{streak === 1 ? "" : "s"} streak
+            </div>
+          )}
           <p className="text-xs text-white/50 px-2 mb-2 truncate">
             {user?.name}
           </p>
