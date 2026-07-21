@@ -6,6 +6,34 @@ import { isValidReadingStatus, STATUS_TO_SHELF_NAME } from "../constants.js";
 const router = Router();
 router.use(requireAuth);
 
+// GET /api/library?status=READ&sort=title
+// A flat list of every book in the user's library, regardless of shelf —
+// used by the Library page. Optional status filter and sort order.
+router.get("/", async (req, res) => {
+  const { status, sort = "recent" } = req.query;
+
+  if (status && !isValidReadingStatus(status)) {
+    return res.status(400).json({ error: "Invalid status filter" });
+  }
+
+  const orderBy =
+    sort === "title"
+      ? { book: { title: "asc" } }
+      : sort === "author"
+        ? { book: { author: "asc" } }
+        : sort === "rating"
+          ? { rating: "desc" }
+          : { createdAt: "desc" }; // "recent" (default)
+
+  const userBooks = await prisma.userBook.findMany({
+    where: { userId: req.userId, ...(status && { status }) },
+    include: { book: true },
+    orderBy,
+  });
+
+  res.json({ userBooks });
+});
+
 // POST /api/library — add a book to the user's library.
 // Places it on the matching system shelf based on initial status
 // (defaults to Want to Read).

@@ -1,23 +1,62 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { getCoverStyle } from "../lib/coverColor.js";
 
-// Open Library returns a tiny 1x1 placeholder (with a *successful* HTTP
-// status, not a 404) when it has no real cover for an ISBN — so a plain
-// onError handler misses it. We also check the loaded image's actual
-// pixel dimensions and treat anything implausibly small as "no cover."
+// Cover resolution order: (1) a real coverUrl already stored on the book,
+// (2) Open Library's cover-by-ISBN endpoint, (3) Google Books as a
+// secondary source if Open Library has nothing, (4) a deterministic color
+// block as the final fallback. Open Library and Google Books are tried
+// directly from the browser (no backend involvement) since both support
+// anonymous, keyless, CORS-friendly requests for this use case.
 const MIN_PLAUSIBLE_COVER_DIMENSION = 20;
+const googleBooksCoverCache = new Map(); // avoid re-querying the same ISBN twice in one session
 
 export default function BookCover({ book, currentPage, status, size = "md" }) {
-  const [imageFailed, setImageFailed] = useState(false);
+  const [openLibraryFailed, setOpenLibraryFailed] = useState(false);
+  const [googleBooksUrl, setGoogleBooksUrl] = useState(undefined); // undefined = not checked yet, null = checked, nothing found
   const { colorClass, tiltDeg } = getCoverStyle(book.title);
 
-  const imageUrl =
+  const primaryUrl =
     book.coverUrl ||
     (book.isbn
       ? `https://covers.openlibrary.org/b/isbn/${book.isbn}-M.jpg`
       : null);
-  const showImage = imageUrl && !imageFailed;
+
+  // Once Open Library's cover is confirmed missing/bad, try Google Books.
+  useEffect(() => {
+    if (!openLibraryFailed || !book.isbn || googleBooksUrl !== undefined)
+      return;
+
+    if (googleBooksCoverCache.has(book.isbn)) {
+      setGoogleBooksUrl(googleBooksCoverCache.get(book.isbn));
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`https://www.googleapis.com/books/v1/volumes?q=isbn:${book.isbn}`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        // Google often returns http:// thumbnail URLs, which get blocked as
+        // mixed content on an https page — upgrade to https.
+        const thumb = data.items?.[0]?.volumeInfo?.imageLinks?.thumbnail;
+        const secureThumb = thumb
+          ? thumb.replace(/^http:\/\//, "https://")
+          : null;
+        googleBooksCoverCache.set(book.isbn, secureThumb);
+        setGoogleBooksUrl(secureThumb);
+      })
+      .catch(() => {
+        if (!cancelled) setGoogleBooksUrl(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [openLibraryFailed, book.isbn, googleBooksUrl]);
+
+  const imageUrl = !openLibraryFailed ? primaryUrl : googleBooksUrl || null;
+  const showImage = !!imageUrl;
 
   const progressPct =
     status === "CURRENTLY_READING" && book.pageCount
@@ -29,7 +68,7 @@ export default function BookCover({ book, currentPage, status, size = "md" }) {
 
   function handleImageLoad(e) {
     if (e.target.naturalWidth < MIN_PLAUSIBLE_COVER_DIMENSION) {
-      setImageFailed(true); // Open Library's "no cover" placeholder — fall back to color block
+      setOpenLibraryFailed(true); // Open Library's "no cover" placeholder — try Google Books next
     }
   }
 
@@ -49,8 +88,11 @@ export default function BookCover({ book, currentPage, status, size = "md" }) {
           alt=""
           className="w-full h-full object-cover"
           draggable={false}
-          onLoad={handleImageLoad}
-          onError={() => setImageFailed(true)}
+          onLoad={!openLibraryFailed ? handleImageLoad : undefined}
+          onError={() => {
+            if (!openLibraryFailed) setOpenLibraryFailed(true);
+            else setGoogleBooksUrl(null); // Google Books link was also bad — give up, fall back to color
+          }}
         />
       )}
 

@@ -62,6 +62,13 @@ export const api = {
   },
 
   library: {
+    list: (status, sort) => {
+      const params = new URLSearchParams();
+      if (status) params.set("status", status);
+      if (sort) params.set("sort", sort);
+      const qs = params.toString();
+      return request(`/library${qs ? `?${qs}` : ""}`);
+    },
     add: (bookId, status) =>
       request("/library", { method: "POST", body: { bookId, status } }),
     get: (userBookId) => request(`/library/${userBookId}`),
@@ -98,7 +105,13 @@ export const api = {
 
   ai: {
     recommendations: () => request("/ai/recommendations"),
-    insights: () => request("/ai/insights"),
+    insights: (year) => request(`/ai/insights${year ? `?year=${year}` : ""}`),
+    similarBooks: (title, author, genre) => {
+      const params = new URLSearchParams({ title });
+      if (author) params.set("author", author);
+      if (genre) params.set("genre", genre);
+      return request(`/ai/similar-books?${params.toString()}`);
+    },
   },
 
   goals: {
@@ -108,7 +121,8 @@ export const api = {
   },
 
   stats: {
-    summary: (year) => request(`/stats/summary?year=${year}`),
+    summary: (year, month) =>
+      request(`/stats/summary?year=${year}${month ? `&month=${month}` : ""}`),
     heatmap: (year) => request(`/stats/heatmap?year=${year}`),
     pace: (year) => request(`/stats/pace?year=${year}`),
     streak: () => request("/stats/streak"),

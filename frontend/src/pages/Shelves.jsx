@@ -9,6 +9,7 @@ import {
 } from "@dnd-kit/core";
 import { api } from "../lib/api.js";
 import ShelfSection from "../components/ShelfSection.jsx";
+import LibraryListView from "../components/LibraryListView.jsx";
 
 // Maps a system shelf's name to the status value that keeps them in sync —
 // mirrors STATUS_TO_SHELF_NAME on the backend (constants.js).
@@ -21,6 +22,7 @@ const SHELF_NAME_TO_STATUS = {
 export default function Shelves() {
   const [shelves, setShelves] = useState(null);
   const [error, setError] = useState(null);
+  const [view, setView] = useState("shelves"); // 'shelves' | 'library'
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), // small drag threshold avoids hijacking clicks
@@ -78,39 +80,58 @@ export default function Shelves() {
     }
   }
 
-  if (error) {
-    return (
-      <div className="p-8">
-        <p className="text-sm text-red-600">
-          Couldn't load your shelves: {error}
-        </p>
-      </div>
-    );
-  }
-
-  if (!shelves) {
-    return (
-      <div className="p-8">
-        <p className="text-sm text-muted">Loading your shelves...</p>
-      </div>
-    );
-  }
-
   return (
     <div className="p-8 max-w-5xl">
-      <h1 className="font-display text-2xl font-bold mb-8">Your shelves</h1>
+      <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
+        <h1 className="font-display text-2xl font-bold">Your library</h1>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
-      >
-        <div className="flex flex-col gap-10">
-          {shelves.map((shelf) => (
-            <ShelfSection key={shelf.id} shelf={shelf} />
-          ))}
+        <div className="flex gap-1 bg-surface rounded-lg p-1">
+          <button
+            onClick={() => setView("shelves")}
+            className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors ${
+              view === "shelves" ? "bg-background shadow-sm" : "text-muted"
+            }`}
+          >
+            Shelves
+          </button>
+          <button
+            onClick={() => setView("library")}
+            className={`text-xs px-3 py-1.5 rounded-md font-medium transition-colors ${
+              view === "library" ? "bg-background shadow-sm" : "text-muted"
+            }`}
+          >
+            All books
+          </button>
         </div>
-      </DndContext>
+      </div>
+
+      {view === "library" && <LibraryListView />}
+
+      {view === "shelves" && (
+        <>
+          {error && (
+            <p className="text-sm text-red-600">
+              Couldn't load your shelves: {error}
+            </p>
+          )}
+          {!error && !shelves && (
+            <p className="text-sm text-muted">Loading your shelves...</p>
+          )}
+          {shelves && (
+            <DndContext
+              sensors={sensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <div className="flex flex-col gap-10">
+                {shelves.map((shelf) => (
+                  <ShelfSection key={shelf.id} shelf={shelf} />
+                ))}
+              </div>
+            </DndContext>
+          )}
+        </>
+      )}
     </div>
   );
 }

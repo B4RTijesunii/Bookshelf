@@ -12,12 +12,20 @@ function yearRange(year) {
   };
 }
 
-// GET /api/stats/summary?year=2026
+function monthRange(year, month) {
+  const start = new Date(Date.UTC(year, month - 1, 1));
+  const end = new Date(Date.UTC(year, month, 1));
+  return { gte: start, lt: end };
+}
+
+// GET /api/stats/summary?year=2026&month=7 (month is optional)
 // The stat cards: books read, avg rating, genre/rating breakdowns,
-// fastest read, longest book, most-read author.
+// fastest read, longest book, most-read author, and a short list of top
+// books (for the Wrapped card, which shows real covers/titles).
 router.get("/summary", async (req, res) => {
   const year = Number(req.query.year) || new Date().getFullYear();
-  const finishedRange = yearRange(year);
+  const month = req.query.month ? Number(req.query.month) : null; // 1-12
+  const finishedRange = month ? monthRange(year, month) : yearRange(year);
 
   const readBooks = await prisma.userBook.findMany({
     where: { userId: req.userId, status: "READ", finishedAt: finishedRange },
@@ -78,8 +86,25 @@ router.get("/summary", async (req, res) => {
     (a, b) => b[1] - a[1],
   )[0];
 
+  // Top 3 books this period, by rating then most-recently-finished — used
+  // by the Wrapped card to show real titles/covers instead of just numbers.
+  const topBooks = [...readBooks]
+    .sort(
+      (a, b) =>
+        (b.rating ?? 0) - (a.rating ?? 0) || b.finishedAt - a.finishedAt,
+    )
+    .slice(0, 3)
+    .map((ub) => ({
+      title: ub.book.title,
+      author: ub.book.author,
+      isbn: ub.book.isbn,
+      coverUrl: ub.book.coverUrl,
+      rating: ub.rating,
+    }));
+
   res.json({
     year,
+    month,
     booksRead: readBooks.length,
     totalPagesRead: totalPagesRead._sum.pagesRead ?? 0,
     avgRating,
@@ -90,6 +115,7 @@ router.get("/summary", async (req, res) => {
     mostReadAuthor: mostReadAuthor
       ? { author: mostReadAuthor[0], count: mostReadAuthor[1] }
       : null,
+    topBooks,
   });
 });
 

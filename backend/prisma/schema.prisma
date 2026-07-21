@@ -1,12 +1,14 @@
 // Bookshelf — Prisma schema
-// SQLite for local/dev simplicity; swap provider to "postgresql" for production deploys.
+// PostgreSQL (hosted on Neon) — chosen over SQLite for real persistence
+// across deploys, since SQLite's on-disk file doesn't survive redeploys
+// on most free hosting platforms.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
+  provider = "postgresql"
   url      = env("DATABASE_URL")
 }
 

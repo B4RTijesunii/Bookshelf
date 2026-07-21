@@ -35,9 +35,9 @@ export default function AppShell({ children, onOpenPalette }) {
   }, []);
 
   return (
-    <div className="min-h-screen flex flex-col md:flex-row">
-      {/* Desktop sidebar */}
-      <aside className="hidden md:flex md:w-56 md:flex-col bg-sidebar text-white px-4 py-6 shrink-0">
+    <div className="h-screen flex flex-col md:flex-row overflow-hidden">
+      {/* Desktop sidebar — sticky so it stays in place while page content scrolls */}
+      <aside className="hidden md:flex md:w-56 md:flex-col md:h-screen md:sticky md:top-0 bg-sidebar text-white px-4 py-6 shrink-0">
         <p className="font-display font-bold text-base mb-8 px-2">
           B4R Library
         </p>
@@ -93,8 +93,10 @@ export default function AppShell({ children, onOpenPalette }) {
         </div>
       </aside>
 
-      {/* Main content */}
-      <main className="flex-1 min-w-0 pb-16 md:pb-0">{children}</main>
+      {/* Main content — scrolls independently of the fixed sidebar */}
+      <main className="flex-1 min-w-0 pb-16 md:pb-0 md:h-screen md:overflow-y-auto">
+        {children}
+      </main>
 
       {/* Mobile bottom tab bar */}
       <nav className="md:hidden fixed bottom-0 inset-x-0 bg-sidebar flex justify-around py-2 z-10">
