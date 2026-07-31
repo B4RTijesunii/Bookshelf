@@ -2,21 +2,39 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Search, Sparkles, Check, Plus, Wand2 } from "lucide-react";
 import { api } from "../lib/api.js";
+import { useSessionState } from "../lib/useSessionState.js";
 import BookCover from "../components/BookCover.jsx";
+
+const STATUS_OPTIONS = [
+  { value: "WANT_TO_READ", label: "Want to Read" },
+  { value: "CURRENTLY_READING", label: "Currently Reading" },
+  { value: "READ", label: "Read" },
+];
 
 export default function Discover() {
   const navigate = useNavigate();
 
-  // Each rec: { title, author, reason, book, status: 'idle'|'resolving'|'adding'|'added'|'exists'|'error', userBookId }
   const [recs, setRecs] = useState(null);
   const [recMessage, setRecMessage] = useState(null);
   const [recError, setRecError] = useState(null);
 
-  const [query, setQuery] = useState("");
-  const [searchResults, setSearchResults] = useState(null);
+  // Search state persists across navigation (e.g. clicking into a result's
+  // detail page and pressing Back) via sessionStorage, so it isn't lost.
+  const [query, setQuery] = useSessionState("discover:query", "");
+  const [searchResults, setSearchResults] = useSessionState(
+    "discover:results",
+    null,
+  );
   const [searching, setSearching] = useState(false);
-  const [searchStatus, setSearchStatus] = useState({}); // { [bookId]: { status, userBookId } }
-  const [similarPanels, setSimilarPanels] = useState({}); // { [bookId]: { loading, recs, addStatus: {} } }
+  const [searchStatus, setSearchStatus] = useSessionState(
+    "discover:searchStatus",
+    {},
+  );
+  const [addStatusChoice, setAddStatusChoice] = useState({}); // { [bookId]: selected status before adding }
+  const [similarPanels, setSimilarPanels] = useSessionState(
+    "discover:similarPanels",
+    {},
+  );
 
   const loadRecommendations = useCallback(async () => {
     try {
@@ -26,10 +44,6 @@ export default function Discover() {
         setRecs([]);
         return;
       }
-
-      // Immediately resolve each recommendation to a real book record (for
-      // cover art + a usable bookId), in parallel, rather than waiting
-      // until the user clicks "Add."
       const resolved = await Promise.all(
         res.recommendations.map(async (rec) => {
           try {
@@ -92,6 +106,13 @@ export default function Discover() {
     try {
       const res = await api.search.query(query);
       setSearchResults(res.results);
+      setSearchStatus({});
+      setSimilarPanels({});
+
+      // Auto-fetch "books like this" for the top few results, so it's
+      // visible without an extra click. Fires in the background — the
+      // search results render immediately, panels fill in as they resolve.
+      res.results.slice(0, 4).forEach((book) => loadSimilar(book));
     } catch {
       setSearchResults([]);
     } finally {
@@ -99,41 +120,7 @@ export default function Discover() {
     }
   }
 
-  async function handleSearchResultClick(book) {
-    const current = searchStatus[book.id];
-    if (current?.status === "added") {
-      navigate(`/app/book/${current.userBookId}`);
-      return;
-    }
-    if (current?.status === "adding" || current?.status === "exists") return;
-
-    setSearchStatus((s) => ({ ...s, [book.id]: { status: "adding" } }));
-    try {
-      const { userBook } = await api.library.add(book.id, "WANT_TO_READ");
-      setSearchStatus((s) => ({
-        ...s,
-        [book.id]: { status: "added", userBookId: userBook.id },
-      }));
-    } catch (err) {
-      setSearchStatus((s) => ({
-        ...s,
-        [book.id]: {
-          status: err.message.includes("already") ? "exists" : "error",
-        },
-      }));
-    }
-  }
-
-  async function toggleSimilar(book) {
-    const existing = similarPanels[book.id];
-    if (existing) {
-      setSimilarPanels((p) => ({
-        ...p,
-        [book.id]: { ...existing, open: !existing.open },
-      }));
-      return;
-    }
-
+  async function loadSimilar(book) {
     setSimilarPanels((p) => ({
       ...p,
       [book.id]: { open: true, loading: true, recs: [], addStatus: {} },
@@ -157,6 +144,44 @@ export default function Discover() {
       setSimilarPanels((p) => ({
         ...p,
         [book.id]: { open: true, loading: false, recs: null, addStatus: {} },
+      }));
+    }
+  }
+
+  function toggleSimilar(book) {
+    const existing = similarPanels[book.id];
+    if (existing) {
+      setSimilarPanels((p) => ({
+        ...p,
+        [book.id]: { ...existing, open: !existing.open },
+      }));
+    } else {
+      loadSimilar(book);
+    }
+  }
+
+  async function handleAddSearchResult(book) {
+    const current = searchStatus[book.id];
+    if (current?.status === "added") {
+      navigate(`/app/book/${current.userBookId}`);
+      return;
+    }
+    if (current?.status === "adding" || current?.status === "exists") return;
+
+    const chosenStatus = addStatusChoice[book.id] || "WANT_TO_READ";
+    setSearchStatus((s) => ({ ...s, [book.id]: { status: "adding" } }));
+    try {
+      const { userBook } = await api.library.add(book.id, chosenStatus);
+      setSearchStatus((s) => ({
+        ...s,
+        [book.id]: { status: "added", userBookId: userBook.id },
+      }));
+    } catch (err) {
+      setSearchStatus((s) => ({
+        ...s,
+        [book.id]: {
+          status: err.message.includes("already") ? "exists" : "error",
+        },
       }));
     }
   }
@@ -277,72 +302,117 @@ export default function Discover() {
         )}
 
         {searchResults && searchResults.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {searchResults.map((book) => {
               const panel = similarPanels[book.id];
+              const status = searchStatus[book.id];
+              const isAdded = status?.status === "added";
+
               return (
-                <div key={book.id} className="flex flex-col gap-2.5">
-                  <button
-                    onClick={() => handleSearchResultClick(book)}
-                    disabled={searchStatus[book.id]?.status === "adding"}
-                    className="flex flex-col gap-2.5 text-left disabled:opacity-70"
-                  >
-                    <BookCover book={book} />
-                    <p className="text-sm font-medium leading-tight line-clamp-2">
+                <div
+                  key={book.id}
+                  className="flex gap-4 bg-surface rounded-xl p-4"
+                >
+                  <BookCover book={book} />
+                  <div className="flex-1 min-w-0 flex flex-col">
+                    <p className="text-sm font-semibold leading-tight">
                       {book.title}
                     </p>
-                    <p className="text-xs text-muted-2 -mt-1.5">
-                      {book.author}
-                    </p>
-                    <StatusLabel status={searchStatus[book.id]?.status} />
-                  </button>
+                    <p className="text-xs text-muted-2 mb-1.5">{book.author}</p>
 
-                  <button
-                    onClick={() => toggleSimilar(book)}
-                    className="flex items-center gap-1 text-[11px] text-muted hover:text-accent self-start"
-                  >
-                    <Wand2 size={11} />
-                    {panel?.open ? "Hide similar" : "Books like this"}
-                  </button>
+                    {book.description && (
+                      <p className="text-[11px] text-muted leading-relaxed mb-2">
+                        {book.description}
+                        {book.descriptionSource && (
+                          <span className="text-muted-2">
+                            {" "}
+                            — via {book.descriptionSource}
+                          </span>
+                        )}
+                      </p>
+                    )}
 
-                  {panel?.open && (
-                    <div className="bg-surface rounded-lg p-3 flex flex-col gap-2.5">
-                      {panel.loading && (
-                        <p className="text-xs text-muted">
-                          Finding similar books...
-                        </p>
-                      )}
-                      {!panel.loading && panel.recs === null && (
-                        <p className="text-xs text-red-600">
-                          Couldn't fetch recommendations.
-                        </p>
-                      )}
-                      {!panel.loading &&
-                        panel.recs?.map((rec, i) => (
-                          <div key={i} className="flex flex-col gap-1">
-                            <p className="text-xs font-medium leading-tight">
-                              {rec.title}
-                            </p>
-                            <p className="text-[10px] text-muted-2">
-                              {rec.author}
-                            </p>
-                            <p className="text-[10px] text-muted leading-relaxed">
-                              {rec.reason}
-                            </p>
-                            <button
-                              onClick={() => handleAddSimilar(book.id, rec, i)}
-                              disabled={panel.addStatus[i] === "adding"}
-                              className="self-start"
-                            >
-                              <StatusLabel
-                                status={panel.addStatus[i]}
-                                compact
-                              />
-                            </button>
-                          </div>
+                    {!isAdded && (
+                      <div className="flex gap-1 mb-2 flex-wrap">
+                        {STATUS_OPTIONS.map((opt) => (
+                          <button
+                            key={opt.value}
+                            onClick={() =>
+                              setAddStatusChoice((s) => ({
+                                ...s,
+                                [book.id]: opt.value,
+                              }))
+                            }
+                            className={`text-[10px] px-2 py-1 rounded-full border transition-colors ${
+                              (addStatusChoice[book.id] || "WANT_TO_READ") ===
+                              opt.value
+                                ? "bg-accent text-white border-accent"
+                                : "border-border text-muted"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
                         ))}
-                    </div>
-                  )}
+                      </div>
+                    )}
+
+                    <button
+                      onClick={() => handleAddSearchResult(book)}
+                      disabled={status?.status === "adding"}
+                      className="self-start"
+                    >
+                      <StatusLabel status={status?.status} />
+                    </button>
+
+                    <button
+                      onClick={() => toggleSimilar(book)}
+                      className="flex items-center gap-1 text-[11px] text-muted hover:text-accent mt-2 self-start"
+                    >
+                      <Wand2 size={11} />
+                      {panel?.open ? "Hide similar" : "Books like this"}
+                    </button>
+
+                    {panel?.open && (
+                      <div className="bg-background rounded-lg p-3 mt-2 flex flex-col gap-2.5">
+                        {panel.loading && (
+                          <p className="text-xs text-muted">
+                            Finding similar books...
+                          </p>
+                        )}
+                        {!panel.loading && panel.recs === null && (
+                          <p className="text-xs text-red-600">
+                            Couldn't fetch recommendations.
+                          </p>
+                        )}
+                        {!panel.loading &&
+                          panel.recs?.map((rec, i) => (
+                            <div key={i} className="flex flex-col gap-1">
+                              <p className="text-xs font-medium leading-tight">
+                                {rec.title}
+                              </p>
+                              <p className="text-[10px] text-muted-2">
+                                {rec.author}
+                              </p>
+                              <p className="text-[10px] text-muted leading-relaxed">
+                                {rec.reason}
+                              </p>
+                              <button
+                                onClick={() =>
+                                  handleAddSimilar(book.id, rec, i)
+                                }
+                                disabled={panel.addStatus[i] === "adding"}
+                                className="self-start"
+                              >
+                                <StatusLabel
+                                  status={panel.addStatus[i]}
+                                  compact
+                                />
+                              </button>
+                            </div>
+                          ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -354,7 +424,7 @@ export default function Discover() {
 }
 
 function StatusLabel({ status, compact }) {
-  const base = compact ? "text-[10px] mt-0.5" : "text-xs mt-2";
+  const base = compact ? "text-[10px] mt-0.5" : "text-xs";
 
   if (status === "added") {
     return (

@@ -21,6 +21,7 @@ export default function BookDetail() {
   const [notesSaved, setNotesSaved] = useState(true);
   const [newQuote, setNewQuote] = useState("");
   const [newQuotePage, setNewQuotePage] = useState("");
+  const [pageDraft, setPageDraft] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -30,6 +31,7 @@ export default function BookDetail() {
       ]);
       setEntry(entryRes);
       setNotesDraft(entryRes.notes || "");
+      setPageDraft(String(entryRes.currentPage ?? 0));
       setHighlights(highlightsRes.highlights);
     } catch (err) {
       setError(err.message);
@@ -54,7 +56,15 @@ export default function BookDetail() {
       0,
       Math.min(currentPage, entry.book.pageCount ?? currentPage),
     );
+    setPageDraft(String(clamped));
     await updateEntry({ currentPage: clamped });
+  }
+
+  function handlePageDraftSubmit(e) {
+    e.preventDefault();
+    const parsed = parseInt(pageDraft, 10);
+    if (!Number.isNaN(parsed)) handleProgressChange(parsed);
+    else setPageDraft(String(entry.currentPage)); // invalid input — snap back to the real value
   }
 
   async function handleRating(rating) {
@@ -140,6 +150,12 @@ export default function BookDetail() {
           {book.description && (
             <p className="text-sm text-muted mt-4 leading-relaxed">
               {book.description}
+              {book.descriptionSource && (
+                <span className="text-muted-2">
+                  {" "}
+                  — via {book.descriptionSource}
+                </span>
+              )}
             </p>
           )}
 
@@ -185,35 +201,55 @@ export default function BookDetail() {
       {/* Progress */}
       {book.pageCount && (
         <div className="mb-8">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-medium">Progress</h2>
             <span className="text-xs text-muted">
-              {entry.currentPage} / {book.pageCount} pages
               {entry.currentPage > 0 &&
-                ` · ${Math.round((entry.currentPage / book.pageCount) * 100)}%`}
+                `${Math.round((entry.currentPage / book.pageCount) * 100)}% done`}
             </span>
           </div>
-          <input
-            type="range"
-            min={0}
-            max={book.pageCount}
-            value={entry.currentPage}
-            onChange={(e) =>
-              setEntry((prev) => ({
-                ...prev,
-                currentPage: Number(e.target.value),
-              }))
-            }
-            onMouseUp={(e) => handleProgressChange(Number(e.target.value))}
-            onTouchEnd={(e) => handleProgressChange(Number(e.target.value))}
-            className="w-full accent-accent"
-          />
-          <div className="flex gap-2 mt-2">
+
+          <form
+            onSubmit={handlePageDraftSubmit}
+            className="flex items-center gap-2 mb-3"
+          >
+            <input
+              type="number"
+              min={0}
+              max={book.pageCount}
+              value={pageDraft}
+              onChange={(e) => setPageDraft(e.target.value)}
+              className="w-20 border border-border rounded-lg px-2.5 py-1.5 text-sm"
+            />
+            <span className="text-xs text-muted-2">
+              / {book.pageCount} pages
+            </span>
+            <button
+              type="submit"
+              className="text-xs px-3 py-1.5 rounded-md bg-accent text-white font-medium ml-auto"
+            >
+              Update
+            </button>
+          </form>
+
+          <div className="flex gap-2 flex-wrap">
             <button
               onClick={() => handleProgressChange(entry.currentPage + 10)}
               className="text-xs px-2.5 py-1 rounded-md border border-border text-muted hover:border-accent/50"
             >
               +10 pages
+            </button>
+            <button
+              onClick={() => handleProgressChange(entry.currentPage + 25)}
+              className="text-xs px-2.5 py-1 rounded-md border border-border text-muted hover:border-accent/50"
+            >
+              +25 pages
+            </button>
+            <button
+              onClick={() => handleProgressChange(entry.currentPage + 50)}
+              className="text-xs px-2.5 py-1 rounded-md border border-border text-muted hover:border-accent/50"
+            >
+              +50 pages
             </button>
             <button
               onClick={() => handleProgressChange(book.pageCount)}

@@ -21,12 +21,12 @@ export default function ShelfSection({ shelf }) {
 
       <div
         ref={setNodeRef}
-        className={`flex flex-wrap gap-6 rounded-xl transition-colors p-3 -m-3 ${
+        className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 rounded-xl transition-colors p-3 -m-3 ${
           isOver ? "bg-accent/5 ring-2 ring-accent/40" : ""
         }`}
       >
         {shelf.books.length === 0 && (
-          <p className="text-sm text-muted-2 py-6">
+          <p className="text-sm text-muted-2 py-6 col-span-full">
             {shelf.isSystem
               ? "Nothing here yet — drag a book over, or add one from Discover."
               : "No books on this shelf yet."}

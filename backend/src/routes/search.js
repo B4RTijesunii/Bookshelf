@@ -24,7 +24,8 @@ router.get("/", async (req, res) => {
       : await searchByKeyword(q);
 
     // Persist/dedupe each result, returning our own DB records (with real
-    // ids and rating/shelf-ready shape) instead of raw Open Library data.
+    // ids and rating/shelf-ready shape, including any description found)
+    // instead of raw Open Library data.
     const saved = await Promise.all(results.map(upsertBook));
     res.json({ results: saved.filter(Boolean) });
   } catch (err) {
@@ -50,7 +51,7 @@ async function searchByKeyword(q) {
 
   const qLower = q.toLowerCase().trim();
 
-  const mapped = docs
+  let mapped = docs
     .filter((doc) => doc.title && !JUNK_TITLE_RE.test(doc.title))
     .map((doc) => ({
       title: doc.title,
@@ -64,6 +65,7 @@ async function searchByKeyword(q) {
       publishedYear: doc.first_publish_year ?? null,
       genre: null,
       description: null,
+      descriptionSource: null,
     }));
 
   // Re-sort: exact title matches first, then results that have real cover
@@ -78,7 +80,41 @@ async function searchByKeyword(q) {
     return aCover - bCover;
   });
 
-  return mapped.slice(0, 20);
+  mapped = mapped.slice(0, 20);
+
+  // Fetch a short, attributed description for the top few results only
+  // (not all 20 — keeps this fast and avoids hammering Google Books).
+  // We deliberately show a truncated excerpt with clear source attribution
+  // rather than full jacket copy, since these descriptions are usually
+  // publisher text, not something either API generates themselves.
+  await Promise.all(mapped.slice(0, 8).map(attachDescription));
+
+  return mapped;
+}
+
+async function attachDescription(book) {
+  if (!book.isbn) return;
+  try {
+    const data = await fetchJson(
+      `https://www.googleapis.com/books/v1/volumes?q=isbn:${book.isbn}`,
+    );
+    const info = data.items?.[0]?.volumeInfo;
+    if (info?.description) {
+      book.description = truncateDescription(info.description);
+      book.descriptionSource = "Google Books";
+    }
+    // Fill in genre/pageCount from Google Books too if Open Library didn't have them
+    if (!book.genre && info?.categories?.[0]) book.genre = info.categories[0];
+    if (!book.pageCount && info?.pageCount) book.pageCount = info.pageCount;
+  } catch {
+    // Description is a nice-to-have — a failed lookup shouldn't break search.
+  }
+}
+
+function truncateDescription(text, maxLength = 220) {
+  const stripped = text.replace(/<[^>]+>/g, ""); // Google Books descriptions sometimes contain basic HTML
+  if (stripped.length <= maxLength) return stripped;
+  return stripped.slice(0, maxLength).replace(/\s+\S*$/, "") + "…";
 }
 
 async function fetchSearchDocs(queryString) {
@@ -100,19 +136,21 @@ async function searchByIsbn(isbn) {
 
   const publishYearMatch = entry.publish_date?.match(/\d{4}/);
 
-  return [
-    {
-      title: entry.title,
-      author: entry.authors?.[0]?.name ?? "Unknown author",
-      isbn,
-      openLibraryId: entry.key ?? null,
-      coverUrl: entry.cover?.medium ?? null,
-      pageCount: entry.number_of_pages ?? null,
-      publishedYear: publishYearMatch ? Number(publishYearMatch[0]) : null,
-      genre: null,
-      description: null,
-    },
-  ];
+  const book = {
+    title: entry.title,
+    author: entry.authors?.[0]?.name ?? "Unknown author",
+    isbn,
+    openLibraryId: entry.key ?? null,
+    coverUrl: entry.cover?.medium ?? null,
+    pageCount: entry.number_of_pages ?? null,
+    publishedYear: publishYearMatch ? Number(publishYearMatch[0]) : null,
+    genre: null,
+    description: null,
+    descriptionSource: null,
+  };
+
+  await attachDescription(book);
+  return [book];
 }
 
 async function fetchJson(url) {
@@ -133,16 +171,30 @@ async function upsertBook(result) {
   if (!result.title) return null;
 
   if (result.isbn) {
-    return prisma.book.upsert({
+    let saved = await prisma.book.upsert({
       where: { isbn: result.isbn },
-      update: {}, // keep our existing cached data if we already had this ISBN
+      update: {}, // keep existing cached data as-is if we already had this ISBN
       create: result,
     });
+
+    // If the cached row has no description yet but this search turned one
+    // up, backfill it (with attribution) — but never overwrite a
+    // description we already have (protects original seed descriptions).
+    if (result.description && !saved.description) {
+      saved = await prisma.book.update({
+        where: { id: saved.id },
+        data: {
+          description: result.description,
+          descriptionSource: result.descriptionSource,
+        },
+      });
+    }
+    return saved;
   }
 
-  // No ISBN available (uncommon, but happens for some Open Library records)
-  // — fall back to matching on title+author to avoid duplicate rows,
-  // otherwise create fresh.
+  // No ISBN available (uncommon, but happens for some Open Library
+  // records) — fall back to matching on title+author to avoid duplicate
+  // rows, otherwise create fresh.
   const existing = await prisma.book.findFirst({
     where: { title: result.title, author: result.author },
   });

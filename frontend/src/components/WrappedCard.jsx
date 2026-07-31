@@ -329,6 +329,51 @@ function buildSlides({
     });
   }
 
+  // 3.5 Author spotlight
+  if (summary.mostReadAuthor && summary.mostReadAuthor.count > 0) {
+    slides.push({
+      gradient:
+        "linear-gradient(155deg, #4C2A8F 0%, #E31C79 55%, #FB923C 100%)",
+      content: (
+        <>
+          <Eyebrow text="Author of the season" />
+          <div
+            style={{
+              flex: 1,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              textAlign: "center",
+              gap: 10,
+            }}
+          >
+            <p style={{ color: "rgba(255,255,255,0.75)", fontSize: 14 }}>
+              You kept coming back to
+            </p>
+            <p
+              style={{
+                fontFamily: "Georgia, serif",
+                color: "white",
+                fontWeight: 700,
+                fontSize: 30,
+                lineHeight: 1.2,
+              }}
+            >
+              {summary.mostReadAuthor.author}
+            </p>
+            <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 13 }}>
+              {summary.mostReadAuthor.count} book
+              {summary.mostReadAuthor.count === 1 ? "" : "s"} this{" "}
+              {summary.month ? "month" : "year"}
+            </p>
+          </div>
+          <Footer />
+        </>
+      ),
+    });
+  }
+
   // 4. Fun facts
   slides.push({
     gradient: "linear-gradient(155deg, #FB923C 0%, #E31C79 55%, #7C3AED 100%)",
@@ -365,13 +410,6 @@ function buildSlides({
                 day: "numeric",
               })}
               sub={`${busiestDay.pagesRead} pages in one day`}
-            />
-          )}
-          {summary.mostReadAuthor && (
-            <FactRow
-              label="Most-read author"
-              value={summary.mostReadAuthor.author}
-              sub={`${summary.mostReadAuthor.count} books`}
             />
           )}
         </div>

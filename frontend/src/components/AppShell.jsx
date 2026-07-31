@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "../lib/AuthContext.jsx";
 import { api } from "../lib/api.js";
+import { useScrollRestoration } from "../lib/useScrollRestoration.js";
 
 const NAV_ITEMS = [
   { to: "/app", label: "Shelves", icon: BookOpen, end: true },
@@ -26,6 +27,8 @@ export default function AppShell({ children, onOpenPalette }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [streak, setStreak] = useState(null);
+  const mainRef = useRef(null);
+  useScrollRestoration(mainRef);
 
   useEffect(() => {
     api.stats
@@ -35,7 +38,29 @@ export default function AppShell({ children, onOpenPalette }) {
   }, []);
 
   return (
-    <div className="h-screen flex flex-col md:flex-row overflow-hidden">
+    <div className="min-h-screen md:h-screen flex flex-col md:flex-row md:overflow-hidden">
+      {/* Mobile top bar — brand + menu button (opens command palette, which
+          has nav + log out). This is the only entry point to those on
+          mobile, since the desktop sidebar is hidden here. */}
+      <header className="md:hidden flex items-center justify-between px-4 py-3 bg-sidebar text-white shrink-0">
+        <p className="font-display font-bold text-sm">B4R Library</p>
+        <div className="flex items-center gap-3">
+          {streak > 0 && (
+            <span className="flex items-center gap-1 text-xs text-white/70">
+              <Flame size={13} className="text-accent" />
+              {streak}
+            </span>
+          )}
+          <button
+            onClick={onOpenPalette}
+            aria-label="Menu and search"
+            className="text-white/80 p-1"
+          >
+            <Search size={18} />
+          </button>
+        </div>
+      </header>
+
       {/* Desktop sidebar — sticky so it stays in place while page content scrolls */}
       <aside className="hidden md:flex md:w-56 md:flex-col md:h-screen md:sticky md:top-0 bg-sidebar text-white px-4 py-6 shrink-0">
         <p className="font-display font-bold text-base mb-8 px-2">
@@ -93,13 +118,18 @@ export default function AppShell({ children, onOpenPalette }) {
         </div>
       </aside>
 
-      {/* Main content — scrolls independently of the fixed sidebar */}
-      <main className="flex-1 min-w-0 pb-16 md:pb-0 md:h-screen md:overflow-y-auto">
+      {/* Main content — scrolls independently of the fixed sidebar on
+          desktop; on mobile it's normal document flow with bottom padding
+          reserved so the fixed tab bar never covers content. */}
+      <main
+        ref={mainRef}
+        className="flex-1 min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0 md:h-screen md:overflow-y-auto"
+      >
         {children}
       </main>
 
       {/* Mobile bottom tab bar */}
-      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-sidebar flex justify-around py-2 z-10">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-sidebar flex justify-around pt-2 pb-[calc(0.5rem+env(safe-area-inset-bottom))] z-10">
         {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}

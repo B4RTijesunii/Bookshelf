@@ -48,6 +48,7 @@ model Book {
   genre         String?
   pageCount     Int?
   description   String?
+  descriptionSource String? // e.g. "Google Books", "Open Library" — null for our own original seed descriptions
   publishedYear Int?
   createdAt     DateTime @default(now())
 

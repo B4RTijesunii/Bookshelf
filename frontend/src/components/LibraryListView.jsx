@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../lib/api.js";
-import BookCover from "./BookCover.jsx";
+import BookEntryCard from "./BookEntryCard.jsx";
 
 const STATUS_FILTERS = [
   { value: null, label: "All" },
@@ -90,29 +90,14 @@ export default function LibraryListView() {
       )}
 
       {userBooks && userBooks.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {userBooks.map((entry) => (
             <button
               key={entry.id}
               onClick={() => navigate(`/app/book/${entry.id}`)}
-              className="flex flex-col gap-2.5 text-left"
+              className="text-left"
             >
-              <BookCover
-                book={entry.book}
-                currentPage={entry.currentPage}
-                status={entry.status}
-              />
-              <p className="text-sm font-medium leading-tight line-clamp-2">
-                {entry.book.title}
-              </p>
-              <p className="text-xs text-muted-2 -mt-1.5">
-                {entry.book.author}
-              </p>
-              {entry.status === "READ" && entry.rating && (
-                <p className="text-xs text-accent -mt-1">
-                  {"★".repeat(entry.rating)}
-                </p>
-              )}
+              <BookEntryCard entry={{ ...entry, userBookId: entry.id }} />
             </button>
           ))}
         </div>

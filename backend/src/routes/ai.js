@@ -136,9 +136,9 @@ router.get("/insights", async (req, res) => {
 - Books abandoned (marked did-not-finish): ${abandoned}
 `.trim();
 
-  const prompt = `You are a perceptive, warm reading companion. Based ONLY on the stats below (don't invent details not present here), write a short 3-4 sentence "reading personality" reflection for this reader. Be specific and reference the actual numbers/genres given. Avoid generic filler — make it feel personally observed. Do not use the words "journey" or "tapestry".
+  const prompt = `You are a perceptive, warm reading companion writing a short reflection for a reader's year-in-review. You have access to their stats below, but a separate stats card on the same page already displays the raw numbers (book count, genre breakdown, average rating) — so your job is NOT to restate those figures. Instead, interpret what the pattern behind the numbers says about them as a reader: their taste, their commitment, what they gravitate toward, how they engage with books. Write 3-4 sentences of genuine observation, not a numbers recap. Do not repeat specific counts or percentages verbatim. Avoid generic filler — make it feel personally observed. Do not use the words "journey" or "tapestry".
 
-Reader's stats:
+Reader's stats (for your interpretation only, do not quote these numbers back):
 ${stats}`;
 
   try {
@@ -167,13 +167,13 @@ router.get("/similar-books", async (req, res) => {
   const { title, author, genre } = req.query;
   if (!title) return res.status(400).json({ error: "title is required" });
 
-  const prompt = `You are a knowledgeable librarian. A reader is looking at this book:
+  const prompt = `You are a widely-read librarian with deep knowledge of fiction and nonfiction across genres. A reader is looking at this book:
 
 Title: ${title}
 Author: ${author || "unknown"}
 ${genre ? `Genre: ${genre}` : ""}
 
-Recommend exactly 3 other real, published books that are genuinely similar in tone, theme, or style — NOT other books by the same author unless it's a direct sequel. Do not recommend "${title}" itself. For each, give a one-sentence reason connecting it to this specific book.`;
+Recommend exactly 3 other real, published books a fan of this specific book would love next. Prioritize books that share its distinctive qualities — tone, pacing, structural devices, central themes, or emotional register — not just the same broad genre category. Avoid the most obvious/overexposed pairings if a more specific match exists. Do not recommend other books by the same author unless it's a direct sequel. Do not recommend "${title}" itself. For each, write one specific sentence explaining the connection — name the actual quality being echoed, not a generic "fans of X will enjoy Y."`;
 
   const schema = {
     type: "object",
