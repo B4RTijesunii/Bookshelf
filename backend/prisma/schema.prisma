@@ -170,6 +170,29 @@ model ReadingGoal {
 }
 
 // ---------------------------------------------------------------------------
+// AiCache — caches AI responses so identical requests don't re-spend
+// tokens. Keyed by (userId, type, cacheKey): cacheKey is a hash of
+// whatever data went into the prompt, so the cache naturally invalidates
+// itself the moment the underlying data changes (e.g. a newly rated book
+// changes the recommendations hash). userId is "global" for
+// non-user-specific caches (e.g. "books like this" for a given title,
+// which doesn't depend on who's asking).
+// ---------------------------------------------------------------------------
+
+model AiCache {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  cacheKey  String
+  response  String // JSON-stringified response body
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, type, cacheKey])
+  @@map("ai_cache")
+}
+
+// ---------------------------------------------------------------------------
 // Reading log — daily pages-read entries. Powers the heatmap, pace chart,
 // and "this week" stats. One row per (user, book, date) so multi-book days
 // still aggregate cleanly.

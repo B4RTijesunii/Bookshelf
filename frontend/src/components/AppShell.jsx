@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../lib/AuthContext.jsx";
 import { api } from "../lib/api.js";
 import { useScrollRestoration } from "../lib/useScrollRestoration.js";
+import ThemeToggle from "./ThemeToggle.jsx";
 
 const NAV_ITEMS = [
   { to: "/app", label: "Shelves", icon: BookOpen, end: true },
@@ -19,10 +20,6 @@ const NAV_ITEMS = [
   { to: "/app/goals", label: "Goal", icon: Target },
 ];
 
-// Wraps every page inside /app: sidebar nav on desktop (collapsing to a
-// bottom tab bar on mobile), plus the Cmd+K trigger. The actual palette
-// UI is a separate component (CommandPalette) so this stays focused on
-// layout/navigation only.
 export default function AppShell({ children, onOpenPalette }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -51,6 +48,7 @@ export default function AppShell({ children, onOpenPalette }) {
               {streak}
             </span>
           )}
+          <ThemeToggle className="text-white/80 p-1" />
           <button
             onClick={onOpenPalette}
             aria-label="Menu and search"
@@ -87,14 +85,17 @@ export default function AppShell({ children, onOpenPalette }) {
           ))}
         </nav>
 
-        <button
-          onClick={onOpenPalette}
-          className="mt-6 flex items-center gap-2 px-2.5 py-2 rounded-md bg-white/5 text-white/60 hover:text-white/90 text-xs"
-        >
-          <Search size={14} />
-          Search or jump to...
-          <span className="ml-auto opacity-60">⌘K</span>
-        </button>
+        <div className="mt-6 flex items-center gap-2">
+          <button
+            onClick={onOpenPalette}
+            className="flex-1 flex items-center gap-2 px-2.5 py-2 rounded-md bg-white/5 text-white/60 hover:text-white/90 text-xs"
+          >
+            <Search size={14} />
+            Search or jump to...
+            <span className="ml-auto opacity-60">⌘K</span>
+          </button>
+          <ThemeToggle className="p-2 rounded-md bg-white/5 text-white/60 hover:text-white/90 shrink-0" />
+        </div>
 
         <div className="mt-auto pt-6">
           {streak > 0 && (
@@ -118,9 +119,6 @@ export default function AppShell({ children, onOpenPalette }) {
         </div>
       </aside>
 
-      {/* Main content — scrolls independently of the fixed sidebar on
-          desktop; on mobile it's normal document flow with bottom padding
-          reserved so the fixed tab bar never covers content. */}
       <main
         ref={mainRef}
         className="flex-1 min-w-0 pb-[calc(4.5rem+env(safe-area-inset-bottom))] md:pb-0 md:h-screen md:overflow-y-auto"

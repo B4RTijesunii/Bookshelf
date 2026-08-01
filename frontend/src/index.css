@@ -33,3 +33,14 @@ body {
   background-color: var(--color-background);
   color: var(--color-ink);
 }
+
+html.dark {
+  --color-background: #1c1b18;
+  --color-surface: #26241f;
+  --color-sidebar: #100f0d;
+  --color-ink: #f3f1ec;
+  --color-muted: #a8a296;
+  --color-muted-2: #8b8578;
+  --color-border: #3a382f;
+  --color-border-2: #322f27;
+}
