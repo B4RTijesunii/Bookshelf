@@ -12,6 +12,13 @@ import statsRoutes from "./routes/stats.js";
 
 const app = express();
 
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
+});
+process.on("uncaughtException", (err) => {
+  console.error("Uncaught exception:", err);
+});
+
 app.use(cors());
 app.use(express.json());
 
@@ -26,9 +33,6 @@ app.use("/api/ai", aiRoutes);
 app.use("/api/goals", goalsRoutes);
 app.use("/api/stats", statsRoutes);
 
-// Centralized error handler — catches anything thrown/rejected in routes
-// that wasn't already handled, so the process doesn't crash and the
-// frontend gets a clean JSON error instead of a dropped connection.
 app.use((err, req, res, next) => {
   console.error(err);
   res.status(500).json({ error: "Internal server error" });
