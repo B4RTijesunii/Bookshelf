@@ -36,9 +36,6 @@ export default function AppShell({ children, onOpenPalette }) {
 
   return (
     <div className="min-h-screen md:h-screen flex flex-col md:flex-row md:overflow-hidden">
-      {/* Mobile top bar — brand + menu button (opens command palette, which
-          has nav + log out). This is the only entry point to those on
-          mobile, since the desktop sidebar is hidden here. */}
       <header className="md:hidden flex items-center justify-between px-4 py-3 bg-sidebar text-white shrink-0">
         <p className="font-display font-bold text-sm">B4R Library</p>
         <div className="flex items-center gap-3">

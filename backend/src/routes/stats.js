@@ -86,14 +86,22 @@ router.get("/summary", async (req, res) => {
     (a, b) => b[1] - a[1],
   )[0];
 
-  // Top 3 books this period, by rating then most-recently-finished — used
-  // by the Wrapped card to show real titles/covers instead of just numbers.
   const topBooks = [...readBooks]
     .sort(
       (a, b) =>
         (b.rating ?? 0) - (a.rating ?? 0) || b.finishedAt - a.finishedAt,
     )
     .slice(0, 3)
+    .map((ub) => ({
+      title: ub.book.title,
+      author: ub.book.author,
+      isbn: ub.book.isbn,
+      coverUrl: ub.book.coverUrl,
+      rating: ub.rating,
+    }));
+
+  const books = [...readBooks]
+    .sort((a, b) => b.finishedAt - a.finishedAt)
     .map((ub) => ({
       title: ub.book.title,
       author: ub.book.author,
@@ -116,13 +124,10 @@ router.get("/summary", async (req, res) => {
       ? { author: mostReadAuthor[0], count: mostReadAuthor[1] }
       : null,
     topBooks,
+    books,
   });
 });
 
-// GET /api/stats/heatmap?year=2026
-// Sparse list of {date, pagesRead} — one entry per day that has activity.
-// The frontend fills in the empty grid cells itself (this keeps the
-// payload small instead of sending 365 mostly-zero rows).
 router.get("/heatmap", async (req, res) => {
   const year = Number(req.query.year) || new Date().getFullYear();
 
@@ -142,9 +147,6 @@ router.get("/heatmap", async (req, res) => {
   });
 });
 
-// GET /api/stats/pace?year=2026
-// Monthly cumulative books-completed vs. an even "ideal" pace line,
-// for the pace-vs-goal chart.
 router.get("/pace", async (req, res) => {
   const year = Number(req.query.year) || new Date().getFullYear();
 
@@ -179,10 +181,6 @@ router.get("/pace", async (req, res) => {
   res.json({ year, targetBooks, months });
 });
 
-// GET /api/stats/streak
-// Current consecutive-day reading streak. Counts from today backward if
-// today already has activity; otherwise from yesterday backward (so the
-// streak doesn't appear "broken" just because today isn't over yet).
 router.get("/streak", async (req, res) => {
   const logs = await prisma.readingLog.findMany({
     where: { userId: req.userId, pagesRead: { gt: 0 } },

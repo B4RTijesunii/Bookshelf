@@ -7,14 +7,6 @@ export function hashInput(value) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-/**
- * Returns the cached response for (userId, type, cacheKey) if it exists
- * and is younger than maxAgeMs, otherwise null. Because cacheKey is a hash
- * of the actual input data, the cache naturally invalidates itself the
- * moment the underlying data changes (e.g. a newly rated book changes the
- * recommendations hash) — maxAgeMs is just a backstop for freshness when
- * the input happens to stay the same for a while.
- */
 export async function getCached(userId, type, cacheKey, maxAgeMs) {
   const row = await prisma.aiCache.findUnique({
     where: { userId_type_cacheKey: { userId, type, cacheKey } },

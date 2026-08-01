@@ -26,13 +26,6 @@ const GENRE_COLORS = [
   "#FB923C",
 ];
 
-// A Spotify-Wrapped-style multi-slide shareable sequence. Deliberately
-// bold and saturated — unlike the rest of the app's quiet neutral palette
-// — since these slides are built to be shared outside the app and need to
-// grab attention out of context. Each slide pulls from data we already
-// compute elsewhere (summary stats, AI insights, goal pace, streak);
-// insights/goal/streak are fetched once here since they're only needed
-// when Wrapped is actually opened.
 export default function WrappedCard({ summary, year, busiestDay, onClose }) {
   const cardRef = useRef(null);
   const [busy, setBusy] = useState(false);
@@ -274,6 +267,67 @@ function buildSlides({
       </>
     ),
   });
+
+  if (summary.books?.length > 0) {
+    slides.push({
+      gradient:
+        "linear-gradient(165deg, #FBE4EC 0%, #F5D4E6 50%, #E8C5F0 100%)",
+      content: (
+        <>
+          <p
+            style={{
+              fontFamily: "Georgia, serif",
+              fontStyle: "italic",
+              fontWeight: 700,
+              color: "#7A2E5C",
+              fontSize: 36,
+              textAlign: "center",
+              margin: "6px 0 18px",
+            }}
+          >
+            {periodLabel}
+          </p>
+          <div style={{ flex: 1, overflow: "hidden" }}>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(3, 1fr)",
+                gap: 8,
+              }}
+            >
+              {summary.books.slice(0, 9).map((b, i) => (
+                <CollageCover key={i} book={b} />
+              ))}
+            </div>
+          </div>
+          {summary.books.length > 9 && (
+            <p
+              style={{
+                color: "#7A2E5C",
+                fontSize: 11,
+                textAlign: "center",
+                marginTop: 8,
+                opacity: 0.75,
+              }}
+            >
+              +{summary.books.length - 9} more
+            </p>
+          )}
+          <p
+            style={{
+              color: "#7A2E5C",
+              fontSize: 10,
+              textAlign: "center",
+              marginTop: 14,
+              opacity: 0.6,
+            }}
+          >
+            b4rlibrary.app
+          </p>
+        </>
+      ),
+    });
+  }
 
   // 3. Top book
   if (topBook) {
@@ -656,6 +710,57 @@ function FactRow({ label, value, sub }) {
         {value}
       </p>
       <p style={{ color: "rgba(255,255,255,0.7)", fontSize: 12 }}>{sub}</p>
+    </div>
+  );
+}
+
+function CollageCover({ book }) {
+  const src =
+    book.coverUrl ||
+    (book.isbn
+      ? `https://covers.openlibrary.org/b/isbn/${book.isbn}-M.jpg`
+      : null);
+  return (
+    <div
+      style={{
+        position: "relative",
+        aspectRatio: "2 / 3",
+        borderRadius: 8,
+        overflow: "hidden",
+        background: "rgba(122,46,92,0.15)",
+        boxShadow: "0 4px 10px rgba(0,0,0,0.15)",
+      }}
+    >
+      {src && (
+        <img
+          src={src}
+          alt=""
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+          onError={(e) => (e.target.style.display = "none")}
+        />
+      )}
+      {book.rating && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 4,
+            left: 4,
+            right: 4,
+            background: "rgba(0,0,0,0.6)",
+            borderRadius: 999,
+            padding: "2px 6px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 3,
+          }}
+        >
+          <span style={{ color: "#FBBF24", fontSize: 10 }}>★</span>
+          <span style={{ color: "white", fontSize: 10, fontWeight: 700 }}>
+            {book.rating}.0
+          </span>
+        </div>
+      )}
     </div>
   );
 }
