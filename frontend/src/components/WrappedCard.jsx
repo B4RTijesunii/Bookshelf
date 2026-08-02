@@ -135,7 +135,7 @@ export default function WrappedCard({ summary, year, busiestDay, onClose }) {
         <button
           onClick={goPrev}
           disabled={slide === 0}
-          className="text-white/80 hover:text-white disabled:opacity-20"
+          className="hidden sm:inline-flex text-white/80 hover:text-white disabled:opacity-20"
         >
           <ChevronLeft size={26} />
         </button>
@@ -152,7 +152,7 @@ export default function WrappedCard({ summary, year, busiestDay, onClose }) {
           {/* The card itself — this exact node is what gets captured as an image */}
           <div
             ref={cardRef}
-            className="w-[360px] h-[520px] rounded-2xl overflow-hidden p-8 flex flex-col"
+            className="w-[min(88vw,360px)] aspect-[9/13] rounded-2xl overflow-hidden p-6 sm:p-8 flex flex-col"
             style={{
               background: slides[slide].gradient,
               fontFamily: "sans-serif",
@@ -194,7 +194,7 @@ export default function WrappedCard({ summary, year, busiestDay, onClose }) {
         <button
           onClick={goNext}
           disabled={slide === slides.length - 1}
-          className="text-white/80 hover:text-white disabled:opacity-20"
+          className="hidden sm:inline-flex text-white/80 hover:text-white disabled:opacity-20"
         >
           <ChevronRight size={26} />
         </button>
@@ -268,6 +268,11 @@ function buildSlides({
     ),
   });
 
+  // 1.5 Book collage — a scrapbook-style grid of every book read this
+  // period with its rating, adapted from the Fable-style "monthly wrap"
+  // format: title treatment via a bold italic serif (not a webfont — an
+  // actual script font risks not finishing loading before html-to-image
+  // captures the card, which would silently break the exported image).
   if (summary.books?.length > 0) {
     slides.push({
       gradient:
