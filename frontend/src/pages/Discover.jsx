@@ -1,9 +1,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
-import { Search, Sparkles, Check, Plus, Wand2 } from "lucide-react";
+import { Search, Sparkles, Check, Plus } from "lucide-react";
 import { api } from "../lib/api.js";
 import { useSessionState } from "../lib/useSessionState.js";
 import BookCover from "../components/BookCover.jsx";
+import BookPreviewModal from "../components/BookPreviewModal.jsx";
 
 const STATUS_OPTIONS = [
   { value: "WANT_TO_READ", label: "Want to Read" },
@@ -18,8 +19,6 @@ export default function Discover() {
   const [recMessage, setRecMessage] = useState(null);
   const [recError, setRecError] = useState(null);
 
-  // Search state persists across navigation (e.g. clicking into a result's
-  // detail page and pressing Back) via sessionStorage, so it isn't lost.
   const [query, setQuery] = useSessionState("discover:query", "");
   const [searchResults, setSearchResults] = useSessionState(
     "discover:results",
@@ -30,11 +29,8 @@ export default function Discover() {
     "discover:searchStatus",
     {},
   );
-  const [addStatusChoice, setAddStatusChoice] = useState({}); // { [bookId]: selected status before adding }
-  const [similarPanels, setSimilarPanels] = useSessionState(
-    "discover:similarPanels",
-    {},
-  );
+  const [addStatusChoice, setAddStatusChoice] = useState({});
+  const [previewBook, setPreviewBook] = useState(null); // book currently shown in the preview modal, or null
 
   const loadRecommendations = useCallback(async () => {
     try {
@@ -107,56 +103,10 @@ export default function Discover() {
       const res = await api.search.query(query);
       setSearchResults(res.results);
       setSearchStatus({});
-      setSimilarPanels({});
-
-      // Auto-fetch "books like this" for the top few results, so it's
-      // visible without an extra click. Fires in the background — the
-      // search results render immediately, panels fill in as they resolve.
-      res.results.slice(0, 4).forEach((book) => loadSimilar(book));
     } catch {
       setSearchResults([]);
     } finally {
       setSearching(false);
-    }
-  }
-
-  async function loadSimilar(book) {
-    setSimilarPanels((p) => ({
-      ...p,
-      [book.id]: { open: true, loading: true, recs: [], addStatus: {} },
-    }));
-    try {
-      const res = await api.ai.similarBooks(
-        book.title,
-        book.author,
-        book.genre,
-      );
-      setSimilarPanels((p) => ({
-        ...p,
-        [book.id]: {
-          open: true,
-          loading: false,
-          recs: res.recommendations,
-          addStatus: {},
-        },
-      }));
-    } catch {
-      setSimilarPanels((p) => ({
-        ...p,
-        [book.id]: { open: true, loading: false, recs: null, addStatus: {} },
-      }));
-    }
-  }
-
-  function toggleSimilar(book) {
-    const existing = similarPanels[book.id];
-    if (existing) {
-      setSimilarPanels((p) => ({
-        ...p,
-        [book.id]: { ...existing, open: !existing.open },
-      }));
-    } else {
-      loadSimilar(book);
     }
   }
 
@@ -186,38 +136,13 @@ export default function Discover() {
     }
   }
 
-  async function handleAddSimilar(sourceBookId, rec, recIndex) {
-    setSimilarPanels((p) => ({
-      ...p,
-      [sourceBookId]: {
-        ...p[sourceBookId],
-        addStatus: { ...p[sourceBookId].addStatus, [recIndex]: "adding" },
-      },
+  // Called by the preview modal after a successful add, so the card behind
+  // it reflects the same "Added" state instead of falling out of sync.
+  function handlePreviewAdded(bookId, userBookId) {
+    setSearchStatus((s) => ({
+      ...s,
+      [bookId]: { status: "added", userBookId },
     }));
-    try {
-      const { results } = await api.search.query(`${rec.title} ${rec.author}`);
-      const match = results[0];
-      if (!match) throw new Error("No match found");
-      await api.library.add(match.id, "WANT_TO_READ");
-      setSimilarPanels((p) => ({
-        ...p,
-        [sourceBookId]: {
-          ...p[sourceBookId],
-          addStatus: { ...p[sourceBookId].addStatus, [recIndex]: "added" },
-        },
-      }));
-    } catch (err) {
-      setSimilarPanels((p) => ({
-        ...p,
-        [sourceBookId]: {
-          ...p[sourceBookId],
-          addStatus: {
-            ...p[sourceBookId].addStatus,
-            [recIndex]: err.message.includes("already") ? "exists" : "error",
-          },
-        },
-      }));
-    }
   }
 
   return (
@@ -302,9 +227,15 @@ export default function Discover() {
         )}
 
         {searchResults && searchResults.length > 0 && (
+          <p className="text-[11px] text-muted-2 mb-3">
+            Tap a cover or title for the full details, description, and similar
+            books.
+          </p>
+        )}
+
+        {searchResults && searchResults.length > 0 && (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
             {searchResults.map((book) => {
-              const panel = similarPanels[book.id];
               const status = searchStatus[book.id];
               const isAdded = status?.status === "added";
 
@@ -313,24 +244,40 @@ export default function Discover() {
                   key={book.id}
                   className="flex gap-4 bg-surface rounded-xl p-4"
                 >
-                  <BookCover book={book} />
-                  <div className="flex-1 min-w-0 flex flex-col">
-                    <p className="text-sm font-semibold leading-tight">
-                      {book.title}
-                    </p>
-                    <p className="text-xs text-muted-2 mb-1.5">{book.author}</p>
+                  {/* Clicking the cover/title/description opens the full
+                      preview modal, which is now the single place "books
+                      like this" lives. */}
+                  <button
+                    onClick={() => setPreviewBook(book)}
+                    className="shrink-0"
+                    aria-label={`Preview ${book.title}`}
+                  >
+                    <BookCover book={book} />
+                  </button>
 
-                    {book.description && (
-                      <p className="text-[11px] text-muted leading-relaxed mb-2">
-                        {book.description}
-                        {book.descriptionSource && (
-                          <span className="text-muted-2">
-                            {" "}
-                            — via {book.descriptionSource}
-                          </span>
-                        )}
+                  <div className="flex-1 min-w-0 flex flex-col">
+                    <button
+                      onClick={() => setPreviewBook(book)}
+                      className="text-left"
+                    >
+                      <p className="text-sm font-semibold leading-tight">
+                        {book.title}
                       </p>
-                    )}
+                      <p className="text-xs text-muted-2 mb-1.5">
+                        {book.author}
+                      </p>
+                      {book.description && (
+                        <p className="text-[11px] text-muted leading-relaxed mb-2 line-clamp-2">
+                          {book.description}
+                          {book.descriptionSource && (
+                            <span className="text-muted-2">
+                              {" "}
+                              — via {book.descriptionSource}
+                            </span>
+                          )}
+                        </p>
+                      )}
+                    </button>
 
                     {!isAdded && (
                       <div className="flex gap-1 mb-2 flex-wrap">
@@ -363,55 +310,6 @@ export default function Discover() {
                     >
                       <StatusLabel status={status?.status} />
                     </button>
-
-                    <button
-                      onClick={() => toggleSimilar(book)}
-                      className="flex items-center gap-1 text-[11px] text-muted hover:text-accent mt-2 self-start"
-                    >
-                      <Wand2 size={11} />
-                      {panel?.open ? "Hide similar" : "Books like this"}
-                    </button>
-
-                    {panel?.open && (
-                      <div className="bg-background rounded-lg p-3 mt-2 flex flex-col gap-2.5">
-                        {panel.loading && (
-                          <p className="text-xs text-muted">
-                            Finding similar books...
-                          </p>
-                        )}
-                        {!panel.loading && panel.recs === null && (
-                          <p className="text-xs text-red-600">
-                            Couldn't fetch recommendations.
-                          </p>
-                        )}
-                        {!panel.loading &&
-                          panel.recs?.map((rec, i) => (
-                            <div key={i} className="flex flex-col gap-1">
-                              <p className="text-xs font-medium leading-tight">
-                                {rec.title}
-                              </p>
-                              <p className="text-[10px] text-muted-2">
-                                {rec.author}
-                              </p>
-                              <p className="text-[10px] text-muted leading-relaxed">
-                                {rec.reason}
-                              </p>
-                              <button
-                                onClick={() =>
-                                  handleAddSimilar(book.id, rec, i)
-                                }
-                                disabled={panel.addStatus[i] === "adding"}
-                                className="self-start"
-                              >
-                                <StatusLabel
-                                  status={panel.addStatus[i]}
-                                  compact
-                                />
-                              </button>
-                            </div>
-                          ))}
-                      </div>
-                    )}
                   </div>
                 </div>
               );
@@ -419,6 +317,15 @@ export default function Discover() {
           </div>
         )}
       </section>
+
+      {previewBook && (
+        <BookPreviewModal
+          book={previewBook}
+          initialStatus={searchStatus[previewBook.id]?.status}
+          onClose={() => setPreviewBook(null)}
+          onAdded={handlePreviewAdded}
+        />
+      )}
     </div>
   );
 }
